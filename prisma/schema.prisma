@@ -1,0 +1,42 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  switches  Switch[]
+  
+}
+
+model Switch {
+  id           String    @id @default(uuid())
+  name         String
+  description  String?
+  intervalDays Int
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  lastCheckIn  DateTime  @default(now())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages     Message[]
+}
+
+model Message {
+  id        String   @id @default(uuid())
+  title     String
+  content   String
+  switchId  String
+  switch    Switch   @relation(fields: [switchId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+}
