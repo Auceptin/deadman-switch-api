@@ -51,3 +51,15 @@ export interface SwitchResponse extends SwitchBase {
   updatedAt: Date;
   lastCheckIn: Date;
 }
+export interface MessageBody {
+  title: string;
+  content: string;
+}
+
+export interface MessageResponse {
+  id: string;
+  title: string;
+  content: string;
+  createdAt: Date;
+  switchId: string;
+}

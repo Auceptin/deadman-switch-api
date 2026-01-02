@@ -189,4 +189,49 @@ export async function switchRoutes(server: FastifyInstance) {
       return reply.status(204).send();
     }
   );
+
+  server.patch(
+    "/switches/:id",
+    { preHandler: authenticate },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const userId = request.userId!;
+      const body = request.body as Partial<SwitchBody>;
+
+      const sw = await prisma.switch.findUnique({
+        where: { id },
+      });
+
+      if (!sw || sw.userId !== userId) {
+        const errorResponse: ErrorResponse = {
+          error: "Registro não encontrado.",
+          message: "Não existe um switch com este id.",
+        };
+        return reply.status(404).send(errorResponse);
+      }
+
+      const updatedSwitch = await prisma.switch.update({
+        where: { id },
+        data: {
+          ...(body.name && { name: body.name }),
+          ...(body.description !== undefined && {
+            description: body.description,
+          }),
+          ...(body.intervalDays && { intervalDays: body.intervalDays }),
+        },
+      });
+
+      const response: SwitchResponse = {
+        id: updatedSwitch.id,
+        name: updatedSwitch.name,
+        description: updatedSwitch.description,
+        intervalDays: updatedSwitch.intervalDays,
+        isActive: updatedSwitch.isActive,
+        createdAt: updatedSwitch.createdAt,
+        updatedAt: updatedSwitch.updatedAt,
+        lastCheckIn: updatedSwitch.lastCheckIn,
+      };
+      return reply.send(response);
+    }
+  );
 }

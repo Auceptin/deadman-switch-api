@@ -3,12 +3,14 @@ import Fastify from "fastify";
 import { healthRoutes } from "./routes/health";
 import { authRoutes } from "./routes/auth";
 import { switchRoutes } from "./routes/switches";
+import { messageRoutes } from "./routes/messages";
 
 const server = Fastify();
 
 server.register(healthRoutes);
 server.register(authRoutes);
 server.register(switchRoutes);
+server.register(messageRoutes);
 
 server.get("/", async (request, reply) => {
   return { message: "API!" };
