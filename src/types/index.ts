@@ -63,3 +63,23 @@ export interface MessageResponse {
   createdAt: Date;
   switchId: string;
 }
+
+export interface SwitchStatusResponse {
+  switchId: string;
+  isExpired: boolean;
+  lastCheckIn: Date;
+  intervalDays: number;
+  daysRemaining: number;
+  expiresAt: Date;
+}
+export interface ExpiredSwitchResponse {
+  id: string;
+  name: string;
+  description: string | null;
+  intervalDays: number;
+  isActive: boolean;
+  lastCheckIn: Date;
+  expiresAt: Date;
+  daysOverdue: number;
+  messages: MessageResponse[];
+}

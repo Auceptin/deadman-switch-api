@@ -1,7 +1,14 @@
 import { FastifyInstance } from "fastify";
 import { prisma } from "../lib/prisma.js";
 import { authenticate } from "../hooks/authenticate.js";
-import { SwitchBody, ErrorResponse, SwitchResponse } from "../types/index.js";
+import {
+  SwitchBody,
+  ErrorResponse,
+  SwitchResponse,
+  SwitchStatusResponse,
+  MessageResponse,
+  ExpiredSwitchResponse,
+} from "../types/index.js";
 
 export async function switchRoutes(server: FastifyInstance) {
   server.post(
@@ -67,6 +74,62 @@ export async function switchRoutes(server: FastifyInstance) {
       }
     }
   );
+
+  server.get(
+    "/switches/expired",
+    { preHandler: authenticate },
+    async (request, reply) => {
+      const userId = request.userId!;
+
+      const switches = await prisma.switch.findMany({
+        where: { userId },
+        include: { messages: true },
+      });
+
+      const agora = new Date();
+
+      const switchesExpirados = switches
+        .filter((s) => {
+          const ultimoCheckIn = new Date(s.lastCheckIn);
+          const diferencaMs = agora.getTime() - ultimoCheckIn.getTime();
+          const diferencaDias = diferencaMs / (24 * 60 * 60 * 1000);
+          return diferencaDias > s.intervalDays;
+        })
+        .map((s) => {
+          const ultimoCheckIn = new Date(s.lastCheckIn);
+          const diferencaMs = agora.getTime() - ultimoCheckIn.getTime();
+          const diferencaDias = diferencaMs / (24 * 60 * 60 * 1000);
+          const intervaloMs = s.intervalDays * 24 * 60 * 60 * 1000;
+          const expiresAt = new Date(ultimoCheckIn.getTime() + intervaloMs);
+          const daysOverdue = Math.floor(diferencaDias - s.intervalDays);
+
+          const messagesFormatted: MessageResponse[] = s.messages.map((m) => ({
+            id: m.id,
+            title: m.title,
+            content: m.content,
+            createdAt: m.createdAt,
+            switchId: m.switchId,
+          }));
+
+          const response: ExpiredSwitchResponse = {
+            id: s.id,
+            name: s.name,
+            description: s.description,
+            intervalDays: s.intervalDays,
+            isActive: s.isActive,
+            lastCheckIn: s.lastCheckIn,
+            expiresAt: expiresAt,
+            daysOverdue: daysOverdue,
+            messages: messagesFormatted,
+          };
+
+          return response;
+        });
+
+      return reply.send(switchesExpirados);
+    }
+  );
+
   server.get(
     "/switches",
     { preHandler: authenticate },
@@ -210,6 +273,14 @@ export async function switchRoutes(server: FastifyInstance) {
         return reply.status(404).send(errorResponse);
       }
 
+      if (body.intervalDays !== undefined && body.intervalDays < 1) {
+        const errorResponse: ErrorResponse = {
+          error: "Valor inválido.",
+          message: "IntervalDays deve ser pelo menos 1.",
+        };
+        return reply.status(400).send(errorResponse);
+      }
+
       const updatedSwitch = await prisma.switch.update({
         where: { id },
         data: {
@@ -230,6 +301,47 @@ export async function switchRoutes(server: FastifyInstance) {
         createdAt: updatedSwitch.createdAt,
         updatedAt: updatedSwitch.updatedAt,
         lastCheckIn: updatedSwitch.lastCheckIn,
+      };
+      return reply.send(response);
+    }
+  );
+
+  server.get(
+    "/switches/:id/status",
+    { preHandler: authenticate },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const userId = request.userId!;
+
+      const sw = await prisma.switch.findUnique({
+        where: { id },
+      });
+
+      if (!sw || sw.userId !== userId) {
+        const errorResponse: ErrorResponse = {
+          error: "Registro não encontrado.",
+          message: "Não existe um switch com este id.",
+        };
+        return reply.status(404).send(errorResponse);
+      }
+
+      const agora = new Date();
+      const ultimoCheckIn = new Date(sw.lastCheckIn);
+      const diferencaMS = agora.getTime() - ultimoCheckIn.getTime();
+      const diferencaDias = diferencaMS / (24 * 60 * 60 * 1000);
+
+      const intervaloMs = sw.intervalDays * 24 * 60 * 60 * 1000;
+      const expirado = diferencaDias > sw.intervalDays;
+      const diasRestantes = Math.ceil(sw.intervalDays - diferencaDias);
+      const expiraEm = new Date(ultimoCheckIn.getTime() + intervaloMs);
+
+      const response: SwitchStatusResponse = {
+        switchId: sw.id,
+        isExpired: expirado,
+        lastCheckIn: sw.lastCheckIn,
+        intervalDays: sw.intervalDays,
+        daysRemaining: diasRestantes,
+        expiresAt: expiraEm,
       };
       return reply.send(response);
     }
